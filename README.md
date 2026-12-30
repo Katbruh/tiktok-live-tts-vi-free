@@ -1,6 +1,8 @@
 # TikTok Live TTS Bot (Vietnamese)
 
-Bot đọc bình luận TikTok Live tự động bằng giọng **Chị Google (`gTTS`)** hoặc **Microsoft Edge TTS (`HoaiMyNeural`)**, thiết kế tối ưu cho streamer Việt Nam với độ trễ thấp, giao diện quản lý riêng và bộ lọc tiếng Việt thông minh.
+Bot đọc bình luận **TikTok Live** tự động bằng giọng **Chị Google (`gTTS`)** hoặc **Microsoft Edge TTS (`HoaiMyNeural`)**, thiết kế riêng cho streamer Việt Nam trên **Windows** với độ trễ thấp, giao diện quản lý riêng và bộ lọc tiếng Việt thông minh.
+
+> **Phạm vi hỗ trợ:** Chỉ dành riêng cho **TikTok Live** trên **Windows (Windows 10 / 11)**. Không hỗ trợ macOS, Linux hay các nền tảng livestream khác.
 
 ---
 
@@ -27,23 +29,24 @@ Bot đọc bình luận TikTok Live tự động bằng giọng **Chị Google (
 
 ## Yêu cầu hệ thống
 
-- **Python 3.10+**
-- **Windows 10 / 11** (khuyên dùng để hỗ trợ tốt `keyboard` global hotkeys và `tkinter`)
+- **Hệ điều hành:** Windows 10 / 11 *(chỉ hỗ trợ Windows)*
+- **Python:** 3.10 trở lên *(nhớ tích chọn **Add Python to PATH** khi cài)*
+- **Phần mềm livestream:** TikTok LIVE Studio trên Windows
 
 ---
 
 ## Cài đặt
 
-1. Clone repository về máy:
+1. Tải file `.zip` ở mục [Releases](https://github.com/Katbruh/tiktok-live-tts-vi-free/releases) và giải nén, hoặc clone repository về máy:
 
-```bash
+```cmd
 git clone https://github.com/Katbruh/tiktok-live-tts-vi-free.git
 cd tiktok-live-tts-vi-free
 ```
 
-2. Cài đặt các thư viện cần thiết:
+2. Mở Command Prompt (CMD) trong thư mục vừa giải nén và cài các thư viện cần thiết:
 
-```bash
+```cmd
 pip install TikTokLive gTTS edge-tts pygame keyboard
 ```
 
@@ -72,15 +75,15 @@ Bạn cũng có thể tùy chỉnh thêm ngay trong file:
 
 - **Cách dễ nhất (khuyên dùng):** Bấm đúp (double-click) vào file **`run_tts.bat`** có sẵn trong thư mục để mở bot ngay.
   - Nếu chơi game ở chế độ Administrator mà phím tắt không ăn, hãy **chuột phải** vào `run_tts.bat` → chọn **Run as administrator**.
-- **Hoặc chạy bằng dòng lệnh:** Mở Terminal / Command Prompt trong thư mục này và chạy:
+- **Hoặc chạy bằng dòng lệnh:** Mở Command Prompt (CMD) trong thư mục này và chạy:
 
-```bash
+```cmd
 python tiktok_tts.py
 ```
 
 ---
 
-## Đưa âm thanh vào TikTok LIVE Studio / OBS
+## Đưa âm thanh vào TikTok LIVE Studio
 
 ### Cách 1: Window Capture (Nhanh nhất)
 1. Mở bot để hiện cửa sổ **`TikTok Live TTS - <username>`**.
@@ -90,12 +93,12 @@ python tiktok_tts.py
 > **Lưu ý:** Không thu nhỏ (minimize) cửa sổ xuống thanh taskbar để tránh Windows tạm dừng bắt âm thanh.
 
 ### Cách 2: VB-Audio Virtual Cable (Khóa 100% âm lượng trên Live)
-1. Cài đặt **VB-Audio Virtual Cable** và khởi động lại máy.
+1. Cài đặt **VB-Audio Virtual Cable** cho Windows và khởi động lại máy.
 2. Đổi cấu hình trong `tiktok_tts.py`:
    ```python
    AUDIO_DEVICE = "CABLE Input (VB-Audio Virtual Cable)"
    ```
-3. Trong TikTok LIVE Studio / OBS, thêm nguồn **Audio Input** là **`CABLE Output (VB-Audio Virtual Cable)`**.
+3. Trong **TikTok LIVE Studio**, thêm nguồn **Audio Input** là **`CABLE Output (VB-Audio Virtual Cable)`**.
 
 ---
 
