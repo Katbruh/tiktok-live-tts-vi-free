@@ -37,8 +37,8 @@ Bot đọc bình luận TikTok Live tự động bằng giọng **Chị Google (
 1. Clone repository về máy:
 
 ```bash
-git clone https://github.com/Katbruh/tiktok-live-tts.git
-cd tiktok-live-tts
+git clone https://github.com/Katbruh/tiktok-live-tts-vi-free.git
+cd tiktok-live-tts-vi-free
 ```
 
 2. Cài đặt các thư viện cần thiết:
