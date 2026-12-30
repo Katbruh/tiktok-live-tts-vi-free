@@ -70,17 +70,12 @@ Bạn cũng có thể tùy chỉnh thêm ngay trong file:
 
 ## Cách chạy
 
-Chạy trực tiếp bằng Python:
+- **Cách dễ nhất (khuyên dùng):** Bấm đúp (double-click) vào file **`run_tts.bat`** có sẵn trong thư mục để mở bot ngay.
+  - Nếu chơi game ở chế độ Administrator mà phím tắt không ăn, hãy **chuột phải** vào `run_tts.bat` → chọn **Run as administrator**.
+- **Hoặc chạy bằng dòng lệnh:** Mở Terminal / Command Prompt trong thư mục này và chạy:
 
 ```bash
 python tiktok_tts.py
-```
-
-Hoặc tạo file `run_tts.bat` đặt cùng thư mục để mở nhanh bằng 1 click (dùng `pythonw` nếu muốn ẩn cửa sổ terminal đen):
-
-```bat
-@echo off
-start "" pythonw "%~dp0tiktok_tts.py"
 ```
 
 ---
