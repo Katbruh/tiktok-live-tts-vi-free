@@ -1,0 +1,122 @@
+# TikTok Live TTS Bot (Vietnamese)
+
+Bot đọc bình luận TikTok Live tự động bằng giọng **Chị Google (`gTTS`)** hoặc **Microsoft Edge TTS (`HoaiMyNeural`)**, thiết kế tối ưu cho streamer Việt Nam với độ trễ thấp, giao diện quản lý riêng và bộ lọc tiếng Việt thông minh.
+
+---
+
+## Tính năng nổi bật
+
+- **Độ trễ thấp & không tạo file rác:** Kiến trúc 2 luồng (`generator` + `player`) bất đồng bộ, tạo sẵn âm thanh trực tiếp trên RAM (`io.BytesIO`) trong lúc câu trước đang phát.
+- **2 giọng đọc, đổi trực tiếp trên GUI:** Chuyển nhanh giữa `gTTS` (Chị Google) và `Edge TTS` (`vi-VN-HoaiMyNeural`) mà không cần tắt app.
+- **Tự động phát hiện khi lên Live:** Mở sẵn trước khi stream, bot tự kiểm tra định kỳ và tự kết nối lại nếu rớt mạng hoặc mở phiên live mới.
+- **Giao diện GUI (`tkinter`) dễ bắt âm thanh:**
+  - Hiển thị câu **Đang đọc**, **Hàng đợi** (tối đa 20 tin) và **Log** (giới hạn 300 dòng chống lag khi live lâu).
+  - **Double-click** vào bất kỳ dòng nào trong Hàng đợi để xóa riêng tin đó.
+  - Tự động xả hàng đợi cũ khi chạm mốc 20 tin (vẫn đọc hết câu hiện tại) để luôn bắt kịp chat mới nhất.
+  - Có sẵn ô **Test TTS** để kiểm tra giọng và âm lượng trước khi lên live.
+- **Chuẩn hóa tiếng Việt thông minh:**
+  - Mở rộng từ viết tắt & teencode chat/game (`ko`, `đc`, `nma`, `jg`, `ulti`, `tlt`...).
+  - Tự nhận diện `#3` → `số ba`, `50k` → `năm mươi nghìn`, `2h` → `hai giờ`, số có dấu ngăn cách (`50.000`, `1,000`).
+  - Đọc số 1–3 chữ số và số tròn (`1000`, `50000`...) bình thường; số 4+ chữ số lẻ (`2026`, `1234`...) đọc từng chữ số từ trái sang phải.
+- **Lọc chat & chống spam:**
+  - Tự động ghi nhớ nickname người xem (qua `JoinEvent` & `CommentEvent`) để loại bỏ chính xác các `@mention` nhiều từ có dấu cách.
+  - Chặn link, từ khóa nhạy cảm (`BAD_WORDS`), tài khoản bị chặn (`USER_BLACKLIST`), số spam quá dài và bình luận trùng lặp trong 12 giây.
+- **Phím tắt toàn cục (Global Hotkeys):** Điều chỉnh âm lượng, tạm dừng hoặc bỏ qua câu đang đọc ngay cả khi đang ở trong game.
+
+---
+
+## Yêu cầu hệ thống
+
+- **Python 3.10+**
+- **Windows 10 / 11** (khuyên dùng để hỗ trợ tốt `keyboard` global hotkeys và `tkinter`)
+
+---
+
+## Cài đặt
+
+1. Clone repository về máy:
+
+```bash
+git clone https://github.com/Katbruh/tiktok-live-tts.git
+cd tiktok-live-tts
+```
+
+2. Cài đặt các thư viện cần thiết:
+
+```bash
+pip install TikTokLive gTTS edge-tts pygame keyboard
+```
+
+---
+
+## Cấu hình nhanh
+
+Mở file `tiktok_tts.py` và chỉnh phần `# --- CONFIGURATION ---` ở đầu file:
+
+```python
+TIKTOK_USERNAME = "kitkatgold7"    # Thay bằng @handle TikTok của bạn (không có @)
+CHECK_INTERVAL = 10                # Thời gian kiểm tra live (giây)
+TTS_ENGINE = "gtts"                # "gtts" (Chị Google) hoặc "edge" (HoaiMy)
+VOLUME_PERCENT = 100               # Âm lượng mặc định
+MAX_QUEUE_SIZE = 20                # Giới hạn hàng đợi trước khi tự xả
+```
+
+Bạn cũng có thể tùy chỉnh thêm ngay trong file:
+- `SHORTHAND_MAP`: Thêm/sửa từ viết tắt tiếng Việt.
+- `BAD_WORDS`: Danh sách từ cấm (chặn toàn bộ bình luận nếu khớp).
+- `USER_BLACKLIST`: Danh sách `@username` bị tắt tiếng (viết thường, không có `@`).
+
+---
+
+## Cách chạy
+
+Chạy trực tiếp bằng Python:
+
+```bash
+python tiktok_tts.py
+```
+
+Hoặc tạo file `run_tts.bat` đặt cùng thư mục để mở nhanh bằng 1 click (dùng `pythonw` nếu muốn ẩn cửa sổ terminal đen):
+
+```bat
+@echo off
+start "" pythonw "%~dp0tiktok_tts.py"
+```
+
+---
+
+## Đưa âm thanh vào TikTok LIVE Studio / OBS
+
+### Cách 1: Window Capture (Nhanh nhất)
+1. Mở bot để hiện cửa sổ **`TikTok Live TTS - <username>`**.
+2. Trong **TikTok LIVE Studio**, chọn **Add Source** → **Window Capture**.
+3. Chọn đúng cửa sổ **`TikTok Live TTS`** và bật **Capture Audio**.
+4. Kéo layer xuống dưới cùng nếu không muốn hiện khung giao diện lên màn hình live.
+> **Lưu ý:** Không thu nhỏ (minimize) cửa sổ xuống thanh taskbar để tránh Windows tạm dừng bắt âm thanh.
+
+### Cách 2: VB-Audio Virtual Cable (Khóa 100% âm lượng trên Live)
+1. Cài đặt **VB-Audio Virtual Cable** và khởi động lại máy.
+2. Đổi cấu hình trong `tiktok_tts.py`:
+   ```python
+   AUDIO_DEVICE = "CABLE Input (VB-Audio Virtual Cable)"
+   ```
+3. Trong TikTok LIVE Studio / OBS, thêm nguồn **Audio Input** là **`CABLE Output (VB-Audio Virtual Cable)`**.
+
+---
+
+## Phím tắt (Hotkeys)
+
+| Phím | Chức năng |
+| :--- | :--- |
+| `F8` | Tạm dừng / Tiếp tục đọc TTS (Pause / Resume) |
+| `F9` | Giảm âm lượng (-10%) |
+| `F10` | Tăng âm lượng (+10%) |
+| `F12` | Bỏ qua câu đang đọc ngay lập tức (Skip) |
+
+> **Mẹo:** Nếu đang chơi game chạy bằng quyền Administrator mà phím tắt không ăn, hãy chạy file `.bat` / terminal bằng quyền **Run as Administrator**.
+
+---
+
+## Giấy phép
+
+Dự án phục vụ mục đích học tập và sử dụng cá nhân cho livestream.
