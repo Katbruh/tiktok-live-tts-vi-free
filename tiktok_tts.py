@@ -1,6 +1,8 @@
 import asyncio
 import io
 import re
+import subprocess
+import sys
 import threading
 import time
 import tkinter as tk
@@ -15,12 +17,13 @@ from TikTokLive.events import ConnectEvent, CommentEvent, DisconnectEvent, JoinE
 
 # --- CONFIGURATION ---
 TIKTOK_USERNAME = "kitkatgold7"    # Your TikTok @handle (no @)
-CHECK_INTERVAL = 10                # Seconds between checking if you're live
+CHECK_INTERVAL = 5                 # Seconds between checking if you're live
 TTS_ENGINE = "gtts"                # Starting engine: "gtts" (Chị Google) or "edge" (HoaiMy)
 EDGE_VOICE = "vi-VN-HoaiMyNeural"  # Used only when engine = "edge"
-EDGE_RATE = "+0%"                  # Used only when engine = "edge"
 VOLUME_PERCENT = 100               # Starting volume (gtts: 0-100%, edge: 0-200%)
-VOLUME_STEP = 10                   # % change per hotkey press
+VOLUME_STEP = 10                   # % change per button/hotkey press
+SPEED_PERCENT = 0                  # Starting speed change (-50% to +100%, pitch preserved)
+SPEED_STEP = 5                     # % change per speed button press
 AUDIO_DEVICE = None                # Leave None for default
 MAX_CHARS = 150                    # Ignore super long spam comments
 MAX_QUEUE_SIZE = 20                # Clear waiting queue when reaching 20 messages
@@ -64,6 +67,7 @@ SHORTHAND_MAP = {
     "e": "em",
     "cj": "chị",
     "nka": "nha",
+    "zo": "dô",
     "thg": "thằng",
     "thk": "thằng",
     "đg": "đang",
@@ -165,7 +169,10 @@ VI_UNITS = ["", "nghìn", "triệu", "tỷ"]
 # Live runtime state
 current_engine = TTS_ENGINE
 current_volume = max(0, min(100 if current_engine == "gtts" else 200, VOLUME_PERCENT))
+current_speed = max(-50, min(100, SPEED_PERCENT))
 is_paused = False
+ffmpeg_warned = False
+_syncing_sliders = False
 
 # Shared references for GUI -> asyncio callbacks
 backend_loop = None
@@ -184,7 +191,7 @@ else:
 # --- GUI SETUP ---
 root = tk.Tk()
 root.title(f"TikTok Live TTS - {TIKTOK_USERNAME}")
-root.geometry("640x540")
+root.geometry("650x610")
 root.configure(bg="#18181b")
 
 top_bar = tk.Frame(root, bg="#18181b")
@@ -198,15 +205,6 @@ status_label = tk.Label(
     font=("Segoe UI", 10, "bold"),
 )
 status_label.pack(side=tk.LEFT)
-
-vol_label = tk.Label(
-    top_bar,
-    text=f"Vol: {current_volume}%",
-    fg="#e4e4e7",
-    bg="#18181b",
-    font=("Segoe UI", 10, "bold"),
-)
-vol_label.pack(side=tk.RIGHT)
 
 # Now Playing bar
 now_playing_label = tk.Label(
@@ -265,6 +263,91 @@ log_box = scrolledtext.ScrolledText(
     borderwidth=0,
 )
 log_box.pack(fill=tk.BOTH, expand=True, padx=10, pady=(2, 6))
+
+# --- SLIDERS PANEL (Volume & Speed) ---
+sliders_frame = tk.Frame(root, bg="#27272a", padx=8, pady=6)
+sliders_frame.pack(fill=tk.X, padx=10, pady=(0, 6))
+
+# Volume row
+vol_row = tk.Frame(sliders_frame, bg="#27272a")
+vol_row.pack(fill=tk.X, pady=(0, 4))
+
+tk.Label(
+    vol_row, text="Âm lượng:", width=9, anchor="w",
+    fg="#e4e4e7", bg="#27272a", font=("Segoe UI", 9, "bold")
+).pack(side=tk.LEFT)
+
+vol_minus_btn = tk.Button(
+    vol_row, text="-", width=3, bg="#3f3f46", fg="#ffffff", relief=tk.FLAT
+)
+vol_minus_btn.pack(side=tk.LEFT, padx=(0, 4))
+
+vol_slider = tk.Scale(
+    vol_row,
+    from_=0,
+    to=100 if current_engine == "gtts" else 200,
+    orient=tk.HORIZONTAL,
+    showvalue=False,
+    bg="#27272a",
+    fg="#ffffff",
+    troughcolor="#09090b",
+    highlightthickness=0,
+    activebackground="#38bdf8",
+)
+vol_slider.set(current_volume)
+vol_slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
+
+vol_plus_btn = tk.Button(
+    vol_row, text="+", width=3, bg="#3f3f46", fg="#ffffff", relief=tk.FLAT
+)
+vol_plus_btn.pack(side=tk.LEFT, padx=(4, 6))
+
+vol_value_label = tk.Label(
+    vol_row, text=f"{current_volume}%", width=6, anchor="e",
+    fg="#38bdf8", bg="#27272a", font=("Consolas", 9, "bold")
+)
+vol_value_label.pack(side=tk.LEFT)
+
+# Speed row
+speed_row = tk.Frame(sliders_frame, bg="#27272a")
+speed_row.pack(fill=tk.X)
+
+tk.Label(
+    speed_row, text="Tốc độ:", width=9, anchor="w",
+    fg="#e4e4e7", bg="#27272a", font=("Segoe UI", 9, "bold")
+).pack(side=tk.LEFT)
+
+speed_minus_btn = tk.Button(
+    speed_row, text="-", width=3, bg="#3f3f46", fg="#ffffff", relief=tk.FLAT
+)
+speed_minus_btn.pack(side=tk.LEFT, padx=(0, 4))
+
+speed_slider = tk.Scale(
+    speed_row,
+    from_=-50,
+    to=100,
+    resolution=5,
+    orient=tk.HORIZONTAL,
+    showvalue=False,
+    bg="#27272a",
+    fg="#ffffff",
+    troughcolor="#09090b",
+    highlightthickness=0,
+    activebackground="#4ade80",
+)
+speed_slider.set(current_speed)
+speed_slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
+
+speed_plus_btn = tk.Button(
+    speed_row, text="+", width=3, bg="#3f3f46", fg="#ffffff", relief=tk.FLAT
+)
+speed_plus_btn.pack(side=tk.LEFT, padx=(4, 6))
+
+speed_value_label = tk.Label(
+    speed_row, text=f"{current_speed:+d}%", width=6, anchor="e",
+    fg="#4ade80", bg="#27272a", font=("Consolas", 9, "bold")
+)
+speed_value_label.pack(side=tk.LEFT)
 
 # Test TTS bar
 test_bar = tk.Frame(root, bg="#18181b")
@@ -327,14 +410,60 @@ def update_queue_ui(now_playing: str, entries: list[tuple[int, str]]):
     root.after(0, _refresh)
 
 
-def change_volume(delta: int):
-    """Adjusts the TTS volume percentage live."""
+def set_volume(new_vol: int, log_change: bool = True):
+    """Sets volume percentage and syncs slider + pygame."""
     global current_volume
-    current_volume = max(0, min(get_max_vol(), current_volume + delta))
+    current_volume = max(0, min(get_max_vol(), int(new_vol)))
     if current_engine == "gtts":
         pygame.mixer.music.set_volume(current_volume / 100.0)
-    root.after(0, lambda: vol_label.configure(text=f"Vol: {current_volume}%"))
-    log(f"[TTS] Volume set to {current_volume}%")
+
+    def _sync():
+        global _syncing_sliders
+        _syncing_sliders = True
+        vol_slider.set(current_volume)
+        vol_value_label.configure(text=f"{current_volume}%")
+        _syncing_sliders = False
+
+    root.after(0, _sync)
+    if log_change:
+        log(f"[TTS] Volume set to {current_volume}%")
+
+
+def change_volume(delta: int):
+    set_volume(current_volume + delta, log_change=True)
+
+
+def on_vol_slider(val: str):
+    if _syncing_sliders:
+        return
+    set_volume(int(float(val)), log_change=False)
+
+
+def set_speed(new_speed: int, log_change: bool = True):
+    """Sets pitch-preserved speed percentage (-50% to +100%) and syncs slider."""
+    global current_speed
+    current_speed = max(-50, min(100, int(new_speed)))
+
+    def _sync():
+        global _syncing_sliders
+        _syncing_sliders = True
+        speed_slider.set(current_speed)
+        speed_value_label.configure(text=f"{current_speed:+d}%")
+        _syncing_sliders = False
+
+    root.after(0, _sync)
+    if log_change:
+        log(f"[TTS] Speed set to {current_speed:+d}%")
+
+
+def change_speed(delta: int):
+    set_speed(current_speed + delta, log_change=True)
+
+
+def on_speed_slider(val: str):
+    if _syncing_sliders:
+        return
+    set_speed(int(float(val)), log_change=False)
 
 
 def skip_current():
@@ -369,11 +498,17 @@ def toggle_engine():
     """Switches between gTTS (Chị Google) and Edge TTS live."""
     global current_engine, current_volume
     current_engine = "edge" if current_engine == "gtts" else "gtts"
-    current_volume = min(current_volume, get_max_vol())
+    max_v = get_max_vol()
+    current_volume = min(current_volume, max_v)
 
     def _update_btn():
+        global _syncing_sliders
+        _syncing_sliders = True
         engine_btn.configure(text=f"Engine: {current_engine.upper()}")
-        vol_label.configure(text=f"Vol: {current_volume}%")
+        vol_slider.configure(to=max_v)
+        vol_slider.set(current_volume)
+        vol_value_label.configure(text=f"{current_volume}%")
+        _syncing_sliders = False
 
     root.after(0, _update_btn)
     log(f"[TTS] Switched engine to {current_engine.upper()} (Vol: {current_volume}%)")
@@ -407,6 +542,15 @@ def submit_test_tts(event=None):
         backend_loop.call_soon_threadsafe(test_tts_callback, text)
 
 
+# Wire up slider & button events
+vol_minus_btn.configure(command=lambda: change_volume(-VOLUME_STEP))
+vol_plus_btn.configure(command=lambda: change_volume(VOLUME_STEP))
+vol_slider.configure(command=on_vol_slider)
+
+speed_minus_btn.configure(command=lambda: change_speed(-SPEED_STEP))
+speed_plus_btn.configure(command=lambda: change_speed(SPEED_STEP))
+speed_slider.configure(command=on_speed_slider)
+
 queue_listbox.bind("<Double-Button-1>", on_queue_double_click)
 test_entry.bind("<Return>", submit_test_tts)
 
@@ -420,16 +564,6 @@ pause_btn = tk.Button(
     bg="#3f3f46", fg="#ffffff", relief=tk.FLAT, padx=10, pady=4
 )
 pause_btn.pack(side=tk.LEFT, padx=(0, 6))
-
-tk.Button(
-    btn_bar, text="Vol - (F9)", command=lambda: change_volume(-VOLUME_STEP),
-    bg="#27272a", fg="#ffffff", relief=tk.FLAT, padx=8, pady=4
-).pack(side=tk.LEFT, padx=(0, 6))
-
-tk.Button(
-    btn_bar, text="Vol + (F10)", command=lambda: change_volume(VOLUME_STEP),
-    bg="#27272a", fg="#ffffff", relief=tk.FLAT, padx=8, pady=4
-).pack(side=tk.LEFT, padx=(0, 6))
 
 engine_btn = tk.Button(
     btn_bar, text=f"Engine: {current_engine.upper()}", command=toggle_engine,
@@ -474,7 +608,6 @@ class MentionStripper:
         if self._dirty:
             ordered = sorted(self.nicknames, key=len, reverse=True)
             joined = "|".join(re.escape(n) for n in ordered)
-            # Match @Nickname only when followed by whitespace, punctuation, or end of string
             self._pattern = re.compile(
                 rf"@(?:{joined})(?=$|\s|[.,!?;:])",
                 re.IGNORECASE,
@@ -549,13 +682,11 @@ def expand_numbers(text: str) -> str:
     - Other 4+ digits or leading zero: digit by digit left-to-right
     - > MAX_NUMBER_DIGITS: dropped to prevent spam
     """
-    # Merge thousand separators like 1.000 or 50,000 -> 1000 / 50000
     text = re.sub(
         r"\b\d{1,3}(?:[.,]\d{3})+\b",
         lambda m: m.group(0).replace(".", "").replace(",", ""),
         text,
     )
-    # Expand common Vietnamese number+unit shorthand: 50k -> 50 nghìn, 2h -> 2 giờ
     text = re.sub(r"\b(\d+)k\b", r"\1 nghìn", text, flags=re.IGNORECASE)
     text = re.sub(r"\b(\d+)h\b", r"\1 giờ", text, flags=re.IGNORECASE)
 
@@ -586,7 +717,6 @@ def process_comment_text(raw_comment: str, mention_stripper: MentionStripper) ->
     cleaned = mention_stripper.strip(raw_comment)
     cleaned = re.sub(r"#(\d+)", r"số \1", cleaned)
 
-    # Drop @mentions, #hashtags, and pure symbols/emojis; keep all letters and numbers
     words = [
         w for w in cleaned.split()
         if not w.startswith(("@", "#")) and any(c.isalnum() for c in w)
@@ -600,20 +730,54 @@ def process_comment_text(raw_comment: str, mention_stripper: MentionStripper) ->
     return " ".join(comment.split())
 
 
-def _generate_gtts_bytes(text: str) -> io.BytesIO:
-    """Generates Chị Google MP3 audio directly into RAM."""
+def _apply_ffmpeg_atempo(mp3_bytes: bytes, speed_percent: int) -> bytes:
+    """Changes MP3 playback speed without altering pitch using ffmpeg atempo in RAM."""
+    global ffmpeg_warned
+    tempo = max(0.5, min(2.0, 1.0 + speed_percent / 100.0))
+    creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-i", "pipe:0",
+                "-filter:a", f"atempo={tempo:.2f}",
+                "-f", "mp3", "pipe:1",
+            ],
+            input=mp3_bytes,
+            capture_output=True,
+            timeout=TTS_TIMEOUT,
+            creationflags=creationflags,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            return proc.stdout
+    except FileNotFoundError:
+        if not ffmpeg_warned:
+            ffmpeg_warned = True
+            log("[TTS] Chưa cài ffmpeg -> gTTS đọc tốc độ gốc (đổi sang EDGE hoặc cài ffmpeg để chỉnh tốc độ).")
+    except Exception as e:
+        log(f"[TTS Speed Error] {e}")
+    return mp3_bytes
+
+
+def _generate_gtts_bytes(text: str, speed_percent: int) -> io.BytesIO:
+    """Generates Chị Google MP3 audio directly into RAM with optional pitch-safe speed."""
     buf = io.BytesIO()
     gTTS(text=text, lang="vi", timeout=TTS_TIMEOUT).write_to_fp(buf)
-    buf.seek(0)
-    return buf
+    raw_bytes = buf.getvalue()
+    if speed_percent != 0:
+        raw_bytes = _apply_ffmpeg_atempo(raw_bytes, speed_percent)
+    out = io.BytesIO(raw_bytes)
+    out.seek(0)
+    return out
 
 
-async def _generate_edge_bytes(text: str) -> io.BytesIO:
-    """Streams Edge TTS MP3 audio directly into RAM."""
+async def _generate_edge_bytes(text: str, speed_percent: int) -> io.BytesIO:
+    """Streams Edge TTS MP3 audio directly into RAM with native pitch-safe rate."""
     buf = io.BytesIO()
     edge_volume = f"{current_volume - 100:+d}%"
+    edge_rate = f"{speed_percent:+d}%"
     communicate = edge_tts.Communicate(
-        text, EDGE_VOICE, rate=EDGE_RATE, volume=edge_volume
+        text, EDGE_VOICE, rate=edge_rate, volume=edge_volume
     )
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
@@ -622,17 +786,17 @@ async def _generate_edge_bytes(text: str) -> io.BytesIO:
     return buf
 
 
-async def generate_audio_with_retry(text: str, engine: str) -> io.BytesIO:
+async def generate_audio_with_retry(text: str, engine: str, speed_percent: int) -> io.BytesIO:
     """Generates audio with a hard timeout and automatic retry to prevent hangs."""
     last_error = None
     for attempt in range(1, TTS_RETRIES + 1):
         try:
             if engine == "gtts":
-                coro = asyncio.to_thread(_generate_gtts_bytes, text)
+                coro = asyncio.to_thread(_generate_gtts_bytes, text, speed_percent)
             else:
-                coro = _generate_edge_bytes(text)
+                coro = _generate_edge_bytes(text, speed_percent)
 
-            audio_buf = await asyncio.wait_for(coro, timeout=TTS_TIMEOUT + 1)
+            audio_buf = await asyncio.wait_for(coro, timeout=TTS_TIMEOUT + 2)
             if audio_buf.getbuffer().nbytes == 0:
                 raise ValueError("Empty audio received")
             return audio_buf
@@ -739,7 +903,8 @@ async def run_tts_backend():
                     continue
 
                 engine_used = current_engine
-                audio_buf = await generate_audio_with_retry(text, engine_used)
+                speed_used = current_speed
+                audio_buf = await generate_audio_with_retry(text, engine_used, speed_used)
 
                 if item_epoch != queue_epoch or msg_id in cancelled_ids:
                     audio_buf.close()
@@ -759,7 +924,6 @@ async def run_tts_backend():
         while True:
             msg_id, display_text, item_epoch, engine_used, audio_buf = await audio_queue.get()
             try:
-                # Discard stale audio if queue was cleared or item was double-click deleted
                 if item_epoch != queue_epoch or msg_id in cancelled_ids:
                     audio_buf.close()
                     cancelled_ids.discard(msg_id)
@@ -813,41 +977,44 @@ async def run_tts_backend():
 
         @client.on(CommentEvent)
         async def on_comment(event: CommentEvent):
-            user = (event.user.nickname or "").strip()
-            mention_stripper.add(user)
+            try:
+                user = (event.user.nickname or "").strip()
+                mention_stripper.add(user)
 
-            if is_paused:
-                return
+                if is_paused:
+                    return
 
-            username_id = (event.user.unique_id or "").lower()
-            if username_id in USER_BLACKLIST:
-                return
+                username_id = (event.user.unique_id or "").lower()
+                if username_id in USER_BLACKLIST:
+                    return
 
-            raw_comment = event.comment.strip()
-            if not raw_comment or len(raw_comment) > MAX_CHARS or "http" in raw_comment.lower():
-                return
+                raw_comment = event.comment.strip()
+                if not raw_comment or len(raw_comment) > MAX_CHARS or "http" in raw_comment.lower():
+                    return
 
-            if BAD_WORD_PATTERN.search(raw_comment):
-                log(f"[Blocked] {user}: {raw_comment}")
-                return
+                if BAD_WORD_PATTERN.search(raw_comment):
+                    log(f"[Blocked] {user}: {raw_comment}")
+                    return
 
-            comment = process_comment_text(raw_comment, mention_stripper)
-            if not comment:
-                return
+                comment = process_comment_text(raw_comment, mention_stripper)
+                if not comment:
+                    return
 
-            # Anti-spam: skip identical normalized comments within DUPLICATE_WINDOW_SEC
-            now = time.monotonic()
-            norm_key = comment.lower()
-            last_seen = recent_comments.get(norm_key)
-            if last_seen is not None and (now - last_seen) < DUPLICATE_WINDOW_SEC:
-                return
-            recent_comments[norm_key] = now
-            if len(recent_comments) > 200:
-                cutoff = now - DUPLICATE_WINDOW_SEC
-                for k in [k for k, ts in recent_comments.items() if ts < cutoff]:
-                    del recent_comments[k]
+                # Anti-spam: skip identical normalized comments within DUPLICATE_WINDOW_SEC
+                now = time.monotonic()
+                norm_key = comment.lower()
+                last_seen = recent_comments.get(norm_key)
+                if last_seen is not None and (now - last_seen) < DUPLICATE_WINDOW_SEC:
+                    return
+                recent_comments[norm_key] = now
+                if len(recent_comments) > 200:
+                    cutoff = now - DUPLICATE_WINDOW_SEC
+                    for k in [k for k, ts in recent_comments.items() if ts < cutoff]:
+                        del recent_comments[k]
 
-            enqueue_message(user, comment)
+                enqueue_message(user, comment)
+            except Exception:
+                log(f"[Comment Error]\n{traceback.format_exc()}")
 
         try:
             is_live = await client.is_live()

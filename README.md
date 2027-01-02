@@ -15,7 +15,10 @@ Bot đọc bình luận **TikTok Live** tự động bằng giọng **Chị Goog
   - Hiển thị câu **Đang đọc**, **Hàng đợi** (tối đa 20 tin) và **Log** (giới hạn 300 dòng chống lag khi live lâu).
   - **Double-click** vào bất kỳ dòng nào trong Hàng đợi để xóa riêng tin đó.
   - Tự động xả hàng đợi cũ khi chạm mốc 20 tin (vẫn đọc hết câu hiện tại) để luôn bắt kịp chat mới nhất.
-  - Có sẵn ô **Test TTS** để kiểm tra giọng và âm lượng trước khi lên live.
+  - **Thanh trượt Âm lượng & Tốc độ trực tiếp trên GUI:**
+    - **Âm lượng:** Kéo slider hoặc bấm `-` / `+` (`0–100%` cho `gTTS`, `0–200%` cho `Edge TTS`, tự cập nhật giới hạn khi đổi giọng).
+    - **Tốc độ đọc (không méo giọng):** Kéo slider hoặc bấm `-` / `+` từ `-50%` đến `+100%` (mỗi nấc `5%`). `Edge TTS` hỗ trợ trực tiếp; `gTTS` dùng `ffmpeg` (`atempo`) nếu máy đã cài sẵn.
+  - Có sẵn ô **Test TTS** để kiểm tra giọng, âm lượng và tốc độ trước khi lên live.
 - **Chuẩn hóa tiếng Việt thông minh:**
   - Mở rộng từ viết tắt & teencode chat/game (`ko`, `đc`, `nma`, `jg`, `ulti`, `tlt`...).
   - Tự nhận diện `#3` → `số ba`, `50k` → `năm mươi nghìn`, `2h` → `hai giờ`, số có dấu ngăn cách (`50.000`, `1,000`).
@@ -32,6 +35,7 @@ Bot đọc bình luận **TikTok Live** tự động bằng giọng **Chị Goog
 - **Hệ điều hành:** Windows 10 / 11 *(chỉ hỗ trợ Windows)*
 - **Python:** 3.10 trở lên *(nhớ tích chọn **Add Python to PATH** khi cài)*
 - **Phần mềm livestream:** TikTok LIVE Studio trên Windows
+- **FFmpeg *(tùy chọn)*:** Chỉ cần cài (và thêm vào `PATH`) nếu muốn chỉnh **tốc độ đọc** cho giọng **Chị Google (`gTTS`)**. Giọng **Edge TTS** chỉnh tốc độ trực tiếp không cần `ffmpeg`.
 
 ---
 
@@ -58,9 +62,10 @@ Mở file `tiktok_tts.py` và chỉnh phần `# --- CONFIGURATION ---` ở đầ
 
 ```python
 TIKTOK_USERNAME = "kitkatgold7"    # Thay bằng @handle TikTok của bạn (không có @)
-CHECK_INTERVAL = 10                # Thời gian kiểm tra live (giây)
+CHECK_INTERVAL = 5                 # Thời gian kiểm tra live (giây)
 TTS_ENGINE = "gtts"                # "gtts" (Chị Google) hoặc "edge" (HoaiMy)
-VOLUME_PERCENT = 100               # Âm lượng mặc định
+VOLUME_PERCENT = 100               # Âm lượng mặc định (gtts: 0-100%, edge: 0-200%)
+SPEED_PERCENT = 0                  # Tốc độ đọc mặc định (-50% đến +100%, giữ nguyên cao độ)
 MAX_QUEUE_SIZE = 20                # Giới hạn hàng đợi trước khi tự xả
 ```
 
